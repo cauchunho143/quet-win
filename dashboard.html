@@ -110,9 +110,16 @@
       <select data-el="view" aria-label="Danh sách đang xem">
         <option value="high">Xem: cấp 6–8</option>
         <option value="low">Xem: cấp 0–5</option>
+        <option value="from5">Xem: cấp 5–8</option>
+        <option value="to4">Xem: cấp 0–4</option>
+        <option value="custom">Xem: tự nhập cấp…</option>
         <option value="all">Xem: tất cả đã kiểm tra</option>
         <option value="missing">Xem: không tìm thấy</option>
       </select>
+      <span class="levels" data-el="levels" hidden>
+        <label>Từ cấp <input data-el="levelFrom" type="number" min="0" max="8" value="1"></label>
+        <label>đến cấp <input data-el="levelTo" type="number" min="0" max="8" value="8"></label>
+      </span>
       <button data-el="copyIds">Chép ID</button>
       <button data-el="copyLinks">Chép link</button>
       <button data-el="excel" class="primary">Xuất Excel</button>

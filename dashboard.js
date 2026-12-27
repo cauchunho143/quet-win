@@ -4,9 +4,16 @@ import { ZIP_URL, canWrite, checkUpdate, current, installUpdate } from './update
 const link = (id) => `https://www.tiktok.com/@${id}`;
 const num = (n) => n.toLocaleString('vi');
 // Các danh sách trong ô chọn ở tab Quét cấp. Nút chép / xuất theo danh sách đang chọn.
+const levelRange = (from, to) => ({
+  has: (n) => n !== null && n >= from && n <= to,
+  name: from === to ? `cấp ${from}` : `cấp ${from}–${to}`,
+  file: `id-tiktok-cap-${from}-${to}`
+});
 const VIEWS = {
-  high: { has: (n) => n >= 6 && n <= 8, name: 'cấp 6–8', file: 'id-tiktok-cap-6-8' },
-  low: { has: (n) => n !== null && n >= 0 && n <= 5, name: 'cấp 0–5', file: 'id-tiktok-cap-0-5' },
+  high: levelRange(6, 8),
+  low: levelRange(0, 5),
+  from5: levelRange(5, 8),
+  to4: levelRange(0, 4),
   all: { has: () => true, name: 'tất cả', file: 'id-tiktok-da-kiem-tra' },
   missing: { has: (n) => n === null, name: 'không tìm thấy', file: 'id-tiktok-khong-tim-thay' }
 };
@@ -134,6 +141,18 @@ function byRank(a, b) {
     || toNumber(b.gmv) - toNumber(a.gmv);
 }
 const inView = (key) => checkedRows().filter((r) => VIEWS[key].has(r.level)).sort(byRank);
+// Đọc khoảng cấp tự nhập; nhập sai thì danh sách trống. Trả về câu báo lỗi hoặc ''.
+function readLevels() {
+  const custom = level.view.value === 'custom';
+  const boxes = [level.levelFrom, level.levelTo];
+  const [from, to] = boxes.map((b) => (b.value.trim() ? Number(b.value) : NaN));
+  const good = (n) => Number.isInteger(n) && n >= 0 && n <= 8;
+  const ok = good(from) && good(to) && from <= to;
+  VIEWS.custom = ok ? levelRange(from, to) : { has: () => false, name: '', file: '' };
+  level.levels.hidden = !custom;
+  boxes.forEach((b) => b.setAttribute('aria-invalid', !ok));
+  return ok || !custom ? '' : 'Nhập cấp từ 0 đến 8, cấp đầu không lớn hơn cấp cuối.';
+}
 const levelText = (r) => r.level === null ? 'Không tìm thấy' : r.level < 0 ? 'Không có cấp' : `Cấp ${r.level}`;
 const levelCells = (r) => [r.followers, levelText(r), r.gmv, r.sold, r.views, r.engagement];
 
@@ -169,6 +188,7 @@ function drawLevel() {
   level.lowCount.textContent = num(inView('low').length);
   level.highCount.textContent = num(inView('high').length);
 
+  const levelError = readLevels();
   const view = VIEWS[level.view.value];
   const list = inView(level.view.value);
   // Nút đang báo "Đã chép…" sẽ tự trở về nhãn mới này.
@@ -178,7 +198,7 @@ function drawLevel() {
     if (!btn.busy) btn.textContent = btn.label;
   }
   setExport(level, list.length);
-  drawTable(level, list, levelCells, `Chưa có ID nào trong mục “${view.name}”.`);
+  drawTable(level, list, levelCells, levelError || `Chưa có ID nào trong mục “${view.name}”.`);
 }
 
 // ---------- Nút bấm ----------
@@ -298,7 +318,7 @@ level.scanList.onclick = async () => {
   send('start', 'level', false);
 };
 
-level.search.oninput = level.view.onchange = drawLevel;
+level.search.oninput = level.view.onchange = level.levelFrom.oninput = level.levelTo.oninput = drawLevel;
 
 // ---------- Tab: chức năng chính và các bước bên trong ----------
 function selectTab(tab) {
