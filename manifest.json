@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Quét nhà sáng tạo win & cửa hàng win",
+  "version": "2.4.0",
+  "description": "Quét ID TikTok của nhà sáng tạo và cửa hàng trên FastMoss theo bộ lọc bạn chọn, kiểm tra cấp trên TikTok Shop và xuất Excel.",
+  "minimum_chrome_version": "110",
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://www.fastmoss.com/*",
+    "https://affiliate.tiktok.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Mở bảng điều khiển quét ID TikTok"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.fastmoss.com/*"
+      ],
+      "js": [
+        "common.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://affiliate.tiktok.com/*",
+        "https://seller.tiktok.com/*",
+        "https://seller-vn.tiktok.com/*"
+      ],
+      "js": [
+        "common.js",
+        "level.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
