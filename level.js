@@ -158,7 +158,10 @@
     let misses = 0, failures = 0;
     for (;;) {
       await waitCaptcha();
-      const { results = [], levels = {}, status } = await chrome.storage.local.get(['results', 'levels', 'status']);
+      const s = await chrome.storage.local.get(['results', 'levels', 'status', 'levelSource', 'levelList']);
+      const { levels = {}, status } = s;
+      const byList = s.levelSource === 'list';
+      const results = byList ? (s.levelList || []).map((id) => ({ id })) : s.results || [];
       // ID quét bằng bản cũ đã có cấp nhưng chưa có số liệu: cấp 6–8 lấy trước, còn lại sau ID mới.
       const saved = (r) => levels[r.id.toLowerCase()];
       const noStats = (r) => saved(r) && saved(r).level !== null && !('gmv' in saved(r));
@@ -166,7 +169,7 @@
         || results.find((r) => !saved(r))
         || results.find(noStats);
       if (!next) {
-        if (status?.state !== 'running') return finish('done', 'Đã kiểm tra cấp của tất cả ID.');
+        if (byList || status?.state !== 'running') return finish('done', 'Đã kiểm tra cấp của tất cả ID.');
         say('Đang chờ thêm ID mới từ FastMoss…');
         await sleep(5000);
         continue;

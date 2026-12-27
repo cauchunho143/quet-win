@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quét ID TikTok</title>
-<link rel="icon" href="icons/48.png">
+<link rel="icon" href="icon48.png">
 <link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
@@ -74,7 +74,7 @@
 
   <div role="tabpanel" id="level" aria-labelledby="tab-level" hidden>
     <header>
-      <p class="muted">TikTok Shop: tìm từng ID đã quét và chia theo cấp</p>
+      <p class="muted">TikTok Shop: tìm từng ID và chia theo cấp</p>
       <div class="actions">
         <button data-el="resume" class="primary">Bắt đầu quét cấp</button>
         <button data-el="retry" hidden></button>
@@ -82,6 +82,19 @@
         <button data-el="stop" class="primary" hidden>Dừng</button>
       </div>
     </header>
+    <fieldset class="source" data-el="source">
+      <legend>Quét cấp cho</legend>
+      <label><input type="radio" name="source" value="moss" checked> ID từ tab Quét ID</label>
+      <label><input type="radio" name="source" value="list"> Danh sách tự nhập</label>
+    </fieldset>
+    <div class="list" data-el="listBox" hidden>
+      <label for="list-input">Danh sách ID hoặc link TikTok, mỗi dòng một kênh</label>
+      <textarea id="list-input" data-el="list" rows="7" spellcheck="false" placeholder="lemonbyme&#10;https://www.tiktok.com/@lemonbyme"></textarea>
+      <div class="list-foot">
+        <button data-el="scanList" class="primary">Quét theo danh sách</button>
+        <p data-el="listInfo" class="muted" aria-live="polite"></p>
+      </div>
+    </div>
     <section class="status">
       <p data-el="message" aria-live="polite"></p>
       <progress data-el="bar" max="1" value="0"></progress>

@@ -88,7 +88,32 @@ function drawScan({ el, rows, progress, status, cells }) {
 }
 
 // ---------- Tab Quét cấp ----------
-const checkedRows = () => data.results
+const byList = () => data.levelSource === 'list';
+// Các ID cần quét cấp: danh sách tự nhập, hoặc ID đã quét từ FastMoss.
+function levelIds() {
+  if (!byList()) return data.results;
+  const known = new Map(data.results.map((r) => [r.id.toLowerCase(), r]));
+  return data.levelList.map((id) => known.get(id) || { id });
+}
+// Tách danh sách người dùng dán vào: ID, @ID hoặc link tiktok.com/@ID, cách nhau bằng xuống dòng, dấu cách, phẩy.
+function parseList(text) {
+  const ids = new Set(), bad = [];
+  let repeated = 0;
+  for (const line of text.replace(/%40/g, '@').split(/\n/)) {
+    let words = line.replace(/^\s*\d+[.)]\s+/, '').split(/[\s,;]+/).filter(Boolean);
+    // Dòng dán từ Excel có cả link thì chỉ lấy link, bỏ các cột khác.
+    if (line.includes('\t') && words.some((w) => w.includes('/@'))) words = words.filter((w) => w.includes('/@'));
+    for (const word of words) {
+      const id = word.replace(/^(?:(?:https?:\/\/)?(?:[\w-]+\.)*tiktok\.com\/)?@/i, '').replace(/[/?#].*$/, '').replace(/\.+$/, '').toLowerCase();
+      const plain = !word.includes('/') || /tiktok\.com\/@/i.test(word);
+      if (!plain || !/^[a-z0-9_.]{2,24}$/.test(id) || /^\d+$/.test(id) || /^(?:www\.)?tiktok\.com$/.test(id)) bad.push(word);
+      else if (ids.has(id)) repeated++;
+      else ids.add(id);
+    }
+  }
+  return { ids: [...ids], bad, repeated };
+}
+const checkedRows = () => levelIds()
   .filter((r) => r.id.toLowerCase() in data.levels)
   .map((r) => ({ ...r, ...data.levels[r.id.toLowerCase()] }));
 // "297,1Tr ₫" → 297100000 · "1,8K" → 1800 · "1T ₫" → 1 tỷ · không có số → -1
@@ -113,7 +138,7 @@ const levelText = (r) => r.level === null ? 'Không tìm thấy' : r.level < 0 ?
 const levelCells = (r) => [r.followers, levelText(r), r.gmv, r.sold, r.views, r.engagement];
 
 function drawLevel() {
-  const { results, levelStatus } = data;
+  const { levelStatus } = data, results = levelIds();
   const running = levelStatus.state === 'running';
   const rows = checkedRows();
   const missing = rows.filter((r) => r.level === null);
@@ -123,15 +148,20 @@ function drawLevel() {
 
   level.message.textContent = running
     ? (rows.length ? `Đang quét… đã kiểm tra ${num(rows.length)}/${num(results.length)} ID` : levelStatus.message)
-    : !results.length ? 'Chưa có ID để kiểm tra. Hãy chạy tab “Quét ID” trước.'
-    : levelStatus.state === 'done' && left ? `Có ${num(left)} ID mới chưa kiểm tra cấp.`
+    : !results.length ? (byList() ? 'Nhập danh sách ở trên rồi bấm “Quét theo danh sách”.' : 'Chưa có ID để kiểm tra. Hãy chạy tab “Quét ID” trước, hoặc chọn “Danh sách tự nhập”.')
+    : levelStatus.state === 'done' && left ? `Còn ${num(left)} ID chưa kiểm tra cấp.`
     : levelStatus.message || `Sẵn sàng kiểm tra ${num(results.length)} ID.`;
   level.bar.value = results.length ? rows.length / results.length : 0;
   level.checked.textContent = `${num(rows.length)} / ${num(results.length)}`;
   level.missing.textContent = num(missing.length);
 
   level.stop.hidden = !running;
-  level.resume.hidden = running || !(left || noStats);
+  // Danh sách tự nhập chưa quét ID nào thì đã có nút “Quét theo danh sách”.
+  level.resume.hidden = running || !(left || noStats) || (byList() && !rows.length);
+  level.source.disabled = level.list.disabled = running;
+  level.source.querySelector(`[value="${byList() ? 'list' : 'moss'}"]`).checked = true;
+  level.listBox.hidden = !byList();
+  level.scanList.hidden = running;
   level.resume.textContent = !rows.length ? 'Bắt đầu quét cấp' : left ? 'Quét tiếp' : `Lấy số liệu còn thiếu (${num(noStats)})`;
   level.fresh.hidden = running || !rows.length;
   level.retry.hidden = running || !missing.length;
@@ -218,12 +248,53 @@ for (const [job, { el, rows }] of Object.entries(SCANS)) {
 
 level.resume.onclick = () => send('start', 'level', false);
 level.stop.onclick = () => send('stop', 'level');
-level.fresh.onclick = () => {
-  if (confirm('Xoá toàn bộ kết quả cấp và kiểm tra lại từ ID đầu tiên?')) send('start', 'level', true);
+// Quên kết quả của các ID thoả điều kiện (chỉ trong nguồn đang chọn) để quét lại chúng.
+async function forget(rows, extra = {}) {
+  const drop = new Set(rows.map((r) => r.id.toLowerCase()));
+  const levels = Object.fromEntries(Object.entries(data.levels).filter(([id]) => !drop.has(id)));
+  await chrome.storage.local.set({ levels, ...extra });
+}
+level.fresh.onclick = async () => {
+  const what = byList() ? 'của danh sách tự nhập' : 'của các ID ở tab Quét ID';
+  if (!confirm(`Xoá kết quả cấp ${what} và kiểm tra lại từ ID đầu tiên?`)) return;
+  await forget(levelIds());
+  send('start', 'level', false);
 };
 level.retry.onclick = async () => {
-  const levels = Object.fromEntries(Object.entries(data.levels).filter(([, v]) => v.level !== null));
-  await chrome.storage.local.set({ levels });
+  await forget(checkedRows().filter((r) => r.level === null));
+  send('start', 'level', false);
+};
+level.source.onchange = (e) => chrome.storage.local.set({ levelSource: e.target.value });
+
+function describeList() {
+  const { ids, bad, repeated } = parseList(level.list.value);
+  level.listInfo.className = 'muted';
+  level.listInfo.textContent = !level.list.value.trim() ? '' : [
+    `${num(ids.length)} ID`,
+    repeated && `bỏ ${num(repeated)} ID trùng`,
+    bad.length && `không đọc được ${num(bad.length)} mục: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? '…' : ''}`
+  ].filter(Boolean).join(' · ');
+  return ids;
+}
+level.list.oninput = describeList;
+level.scanList.onclick = async () => {
+  const ids = describeList();
+  if (!ids.length) {
+    level.listInfo.className = 'error';
+    level.listInfo.textContent = 'Chưa có ID nào hợp lệ. Nhập ID (lemonbyme) hoặc link (https://www.tiktok.com/@lemonbyme).';
+    level.list.focus();
+    return;
+  }
+  // ID đã biết cấp thì dùng lại kết quả; ID lần trước không tìm thấy thì tìm lại.
+  const known = ids.filter((id) => data.levels[id] && data.levels[id].level !== null);
+  const missed = ids.filter((id) => data.levels[id]?.level === null).map((id) => ({ id }));
+  level.view.value = 'all';
+  await forget(missed, { levelSource: 'list', levelList: ids });
+  if (known.length) level.listInfo.textContent += ` · ${num(known.length)} ID đã có cấp từ trước, muốn kiểm tra lại thì bấm “Quét lại từ đầu”`;
+  if (known.every((id) => 'gmv' in data.levels[id]) && known.length === ids.length) {
+    await chrome.storage.local.set({ levelStatus: { ...data.levelStatus, state: 'done', message: 'Đã kiểm tra cấp của tất cả ID.' } });
+    return;
+  }
   send('start', 'level', false);
 };
 
@@ -264,13 +335,16 @@ async function load() {
   data = {
     results: s.results || [], progress: s.progress || {}, status: s.status || { state: 'idle' },
     shops: s.shops || [], shopProgress: s.shopProgress || {}, shopStatus: s.shopStatus || { state: 'idle' },
-    levels: s.levels || {}, levelStatus: s.levelStatus || { state: 'idle' }
+    levels: s.levels || {}, levelSource: s.levelSource, levelList: s.levelList || [], levelStatus: s.levelStatus || { state: 'idle' }
   };
   Object.values(SCANS).forEach(drawScan);
   drawLevel();
 }
 chrome.storage.onChanged.addListener(load);
-load();
+load().then(() => {
+  level.list.value = data.levelList.join('\n');
+  describeList();
+});
 
 // ---------- Cập nhật ----------
 const $id = (id) => document.getElementById(id);

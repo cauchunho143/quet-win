@@ -7,6 +7,8 @@
 //   shops                [{id, shopId, name, category, sold, gmv, page}]
 //   levels               {idThường: {level, gmv, sold, views, engagement}}
 //                        level: số | -1 = không có nhãn cấp | null = không tìm thấy
+//   levelSource          'list' = quét cấp theo danh sách tự nhập, còn lại là theo ID ở results
+//   levelList            [idThường] danh sách tự nhập
 const MAX_PAGE = 100;
 const NO_PROGRESS = { page: 0, scanned: 0, totalPages: 0, totalPosts: '', posts: 0, noId: 0 };
 const JOBS = {
@@ -30,8 +32,7 @@ const JOBS = {
     key: 'levelStatus',
     // Không ghi shop_id: TikTok tự điền shop của tài khoản đang đăng nhập, còn sai shop thì ra trang lỗi.
     url: 'https://affiliate.tiktok.com/affiliate/creator?shop_region=VN',
-    opening: 'Đang mở TikTok Shop…',
-    reset: { levels: {} }
+    opening: 'Đang mở TikTok Shop…'
   }
 };
 

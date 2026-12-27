@@ -9,6 +9,10 @@ Tiện ích cho Chrome / Cốc Cốc: quét ID TikTok của nhà sáng tạo và
 3. Bấm **Tải tiện ích đã giải nén** và chọn thư mục có file `manifest.json`.
 4. Đăng nhập FastMoss và TikTok Shop trên trình duyệt đó bằng tài khoản của bạn.
 
+## Quét cấp theo danh sách tự nhập
+
+Mở **Quét nhà sáng tạo win › Quét cấp**, chọn **Danh sách tự nhập**, dán ID (`lemonbyme`) hoặc link (`https://www.tiktok.com/@lemonbyme`), mỗi dòng một kênh, rồi bấm **Quét theo danh sách**.
+
 ## Cập nhật
 
 Khi có bản mới, bảng điều khiển hiện thông báo. Bấm **Cập nhật ngay**, chọn thư mục extension ở lần đầu, tool tự thay file và khởi động lại. Danh sách đã quét được giữ nguyên.
