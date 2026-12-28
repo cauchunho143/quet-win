@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Quét nhà sáng tạo win & cửa hàng win",
-  "version": "2.6.0",
+  "version": "2.8.0",
   "description": "Quét ID TikTok của nhà sáng tạo và cửa hàng trên FastMoss theo bộ lọc bạn chọn, kiểm tra cấp trên TikTok Shop và xuất Excel.",
   "minimum_chrome_version": "110",
   "permissions": [

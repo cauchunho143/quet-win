@@ -27,9 +27,12 @@ const moss = panel('moss'), level = panel('level'), shop = panel('shop');
 // ---------- Bảng ----------
 // cells(r) → nội dung các cột sau cột Link; {href, text} hiện thành link.
 const anchor = (href, text) => Object.assign(document.createElement('a'), { href, target: '_blank', rel: 'noreferrer', textContent: text });
-function drawTable(el, rows, cells, emptyText) {
+function matching(el, rows) {
   const query = el.search.value.trim().toLowerCase().replace(/^.*@/, '');
-  const shown = rows.filter((r) => r.id.toLowerCase().includes(query));
+  return rows.filter((r) => r.id.toLowerCase().includes(query));
+}
+function drawTable(el, rows, cells, emptyText) {
+  const shown = matching(el, rows);
   const body = el.rows;
   // Chỉ thay những dòng có thay đổi, để danh sách dài không bị giật.
   shown.forEach((r, i) => {
@@ -65,11 +68,32 @@ function storeLink({ shopId }) {
   const target = `snssdk1180://ec/store?sellerId=${shopId}&store_page_version=1`;
   return `https://www.tiktok.com/alliance/ecom/fe/h5/default/fe_teu_h5_alliance/link-share/index?scene=shop&share_app_id=1180&share_region=VN&target_url=${encodeURIComponent(target)}`;
 }
+// Bấm tiêu đề cột: cao → thấp, bấm nữa: thấp → cao, lần ba: về thứ tự của FastMoss.
+// Nút chép và Excel cũng theo thứ tự này. Cửa hàng không có số luôn nằm cuối.
+const shopSort = { key: '', dir: 'descending' };
+function shopRows() {
+  const { key, dir } = shopSort;
+  if (!key) return data.shops;
+  const sign = dir === 'ascending' ? 1 : -1;
+  return data.shops.map((r) => ({ r, n: toNumber(r[key]) }))
+    .sort((a, b) => (a.n < 0) - (b.n < 0) || sign * (a.n - b.n))
+    .map(({ r }) => r);
+}
+for (const [key, btn] of [['sold', shop.sortSold], ['gmv', shop.sortGmv]]) {
+  btn.onclick = () => {
+    if (shopSort.key !== key) Object.assign(shopSort, { key, dir: 'descending' });
+    else if (shopSort.dir === 'descending') shopSort.dir = 'ascending';
+    else shopSort.key = '';
+    for (const b of [shop.sortSold, shop.sortGmv]) b.parentElement.removeAttribute('aria-sort');
+    if (shopSort.key) btn.parentElement.setAttribute('aria-sort', shopSort.dir);
+    drawScan(SCANS.shop);
+  };
+}
 const SCANS = {
   moss: { el: moss, rows: () => data.results, progress: () => data.progress, status: () => data.status,
     cells: (r) => [r.followers, r.page] },
-  shop: { el: shop, rows: () => data.shops, progress: () => data.shopProgress, status: () => data.shopStatus,
-    cells: (r) => [{ href: storeLink(r), text: 'Mở cửa hàng' }, r.name, r.category, r.sold, r.gmv, r.page] }
+  shop: { el: shop, rows: shopRows, progress: () => data.shopProgress, status: () => data.shopStatus,
+    cells: (r) => [{ href: storeLink(r), text: 'Mở cửa hàng' }, r.name, r.gmv, r.sold, r.category, r.page] }
 };
 function drawScan({ el, rows, progress, status, cells }) {
   const running = status().state === 'running', done = status().state === 'done';
@@ -218,25 +242,64 @@ function download(file, prefix) {
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-function wireExport(el, ids, file, prefix) {
-  el.copyIds.onclick = () => copy(el.copyIds, ids());
-  el.copyLinks.onclick = () => copy(el.copyLinks, ids().map(link));
+// Ô chọn chép bao nhiêu dòng, đặt trước các nút chép: tất cả, N dòng đầu, hoặc từ dòng … đến dòng …
+function addPicker(el) {
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  const box = (value) => make('input', { type: 'number', min: 1, value });
+  const label = (text, input) => { const l = make('label', { textContent: text }); l.append(input); return l; };
+  el.pick = make('select', { ariaLabel: 'Số dòng cần chép' });
+  el.pick.append(new Option('Chép tất cả', 'all'), ...[10, 20, 50, 100].map((n) => new Option(`Chép ${n} dòng đầu`, n)), new Option('Chép từ dòng…', ''));
+  el.pickFrom = box(1);
+  el.pickTo = box(10);
+  const range = make('span', { className: 'pick', hidden: true });
+  range.append(label('Từ dòng ', el.pickFrom), label('đến dòng ', el.pickTo));
+  el.pickError = make('span', { className: 'error', role: 'alert' });
+  el.copyIds.before(el.pick, range);
+  el.copyIds.parentElement.append(el.pickError);
+  const clear = () => {
+    el.pickError.textContent = '';
+    for (const b of [el.pickFrom, el.pickTo]) b.removeAttribute('aria-invalid');
+  };
+  el.pick.onchange = () => { range.hidden = !!el.pick.value; clear(); };
+  el.pickFrom.oninput = el.pickTo.oninput = clear;
+}
+// Các dòng cần chép, đếm theo cột # đang hiện trong bảng. Trả về null (kèm báo lỗi) nếu không có dòng nào.
+function picked(el, rows) {
+  const shown = matching(el, rows), choice = el.pick.value;
+  const [from, to] = choice === 'all' ? [1, Infinity] : choice ? [1, Number(choice)] : [Number(el.pickFrom.value), Number(el.pickTo.value)];
+  const ok = choice || (Number.isInteger(from) && Number.isInteger(to) && from >= 1 && from <= to);
+  const list = ok ? shown.slice(from - 1, to) : [];
+  el.pickError.textContent = !ok ? 'Nhập số dòng từ 1 trở lên, dòng đầu không lớn hơn dòng cuối.'
+    : list.length ? '' : `Không có dòng nào để chép: bảng đang có ${num(shown.length)} dòng.`;
+  for (const b of [el.pickFrom, el.pickTo]) b.setAttribute('aria-invalid', !list.length);
+  return list.length ? list : null;
+}
+// text(dòng) → nội dung cần chép; dòng không có nội dung thì bỏ qua.
+function wireCopy(el, btn, rows, text) {
+  btn.onclick = () => {
+    const list = picked(el, rows());
+    if (list) copy(btn, list.map(text).filter(Boolean));
+  };
+}
+function wireExport(el, rows, file, prefix) {
+  addPicker(el);
+  wireCopy(el, el.copyIds, rows, (r) => (el.prefix || '') + r.id);
+  wireCopy(el, el.copyLinks, rows, (r) => link(r.id));
   el.excel.onclick = () => download(file(), prefix());
 }
 const ID_COLUMNS = [{ title: 'ID TikTok', width: 28 }, { title: 'Link TikTok', width: 50, link: true }];
 const LEVEL_COLUMNS = [...ID_COLUMNS,
   { title: 'Theo dõi', width: 12 }, { title: 'Cấp', width: 14 }, { title: 'GMV', width: 14 },
   { title: 'Số món bán ra', width: 15 }, { title: 'Lượt xem video trung bình', width: 25 }, { title: 'Tỷ lệ tương tác', width: 16 }];
-wireExport(moss, () => data.results.map((r) => r.id),
+wireExport(moss, () => data.results,
   () => toXlsx(ID_COLUMNS, data.results.map((r) => [r.id, link(r.id)])), () => 'id-tiktok');
 const SHOP_COLUMNS = [...ID_COLUMNS, { title: 'Link cửa hàng', width: 50, link: true },
-  { title: 'Tên cửa hàng', width: 36 }, { title: 'Loại sản phẩm', width: 30 }, { title: 'Đã bán', width: 13 }, { title: 'GMV', width: 15 }];
-wireExport(shop, () => data.shops.map((r) => r.id),
-  () => toXlsx(SHOP_COLUMNS, data.shops.map((r) => [`@${r.id}`, link(r.id), storeLink(r), r.name, r.category, r.sold, r.gmv])),
+  { title: 'Tên cửa hàng', width: 36 }, { title: 'GMV', width: 15 }, { title: 'Đã bán', width: 13 }, { title: 'Loại sản phẩm', width: 30 }];
+wireExport(shop, shopRows,
+  () => toXlsx(SHOP_COLUMNS, shopRows().map((r) => [`@${r.id}`, link(r.id), storeLink(r), r.name, r.gmv, r.sold, r.category])),
   () => 'cua-hang-win');
-shop.copyStores.onclick = () => copy(shop.copyStores, data.shops.map(storeLink).filter(Boolean));
-shop.copyIds.onclick = () => copy(shop.copyIds, data.shops.map((r) => `@${r.id}`));
-wireExport(level, () => inView(level.view.value).map((r) => r.id),
+wireCopy(shop, shop.copyStores, shopRows, storeLink);
+wireExport(level, () => inView(level.view.value),
   () => toXlsx(LEVEL_COLUMNS, inView(level.view.value).map((r) => [r.id, link(r.id), ...levelCells(r)])),
   () => VIEWS[level.view.value].file);
 
